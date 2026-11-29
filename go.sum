@@ -1,4 +1,8 @@
+github.com/CWBudde/go-sofa v0.3.0 h1:tKGlX9rHkP9rnfyQ+LqUO2rbMaqBY+lwSqlbgxHowtc=
+github.com/CWBudde/go-sofa v0.3.0/go.mod h1:p3CONgWtKwX8y8LBnI7dbevZ2/mM4xa7cfdqRjZE2ps=
 github.com/cpuguy83/go-md2man/v2 v2.0.6/go.mod h1:oOW0eioCTA6cOiMLiUPZOpcVxMig6NIQQ7OS05n1F4g=
+github.com/cwbudde/go-hdf5 v0.18.1 h1:2V8oUPplF3uC/dJgSIqolTREeYdr+/spQf0MRadzbOk=
+github.com/cwbudde/go-hdf5 v0.18.1/go.mod h1:0raz6R+Vee4c9Xc1EHtu1wvBWMD32hPO+55CdISBLcw=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/frankban/quicktest v1.14.6 h1:7Xjx+VpznH+oBnejlPUj8oUpdxnVs4f8XU8WnHkI4W8=

@@ -3,7 +3,7 @@ package sofaexport
 import (
 	"math"
 
-	sofa "github.com/cwbudde/go-sofa"
+	sofa "github.com/CWBudde/go-sofa"
 )
 
 // gridAngles returns the (azimuthDeg, elevationDeg) pair for a given

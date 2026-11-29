@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
+	sofa "github.com/CWBudde/go-sofa"
 	"github.com/cwbudde/gll-tools/internal/acoustics"
 	"github.com/cwbudde/gll-tools/pkg/gll"
-	sofa "github.com/cwbudde/go-sofa"
 )
 
 // defaultUseCase is the placeholder label for a balloon's use case when the

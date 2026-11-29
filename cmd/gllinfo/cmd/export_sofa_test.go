@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	sofa "github.com/cwbudde/go-sofa"
+	sofa "github.com/CWBudde/go-sofa"
 )
 
 // TestExportSofaCLI_3WayLR runs `gllinfo export sofa testdata/gll/3Way-LR.gll`
