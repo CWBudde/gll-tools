@@ -27,6 +27,16 @@ test("shows startup progress until the file chooser is ready", async ({ page }) 
   await chooser;
 });
 
+test("reports WASM download progress when the size is known", async ({
+  page,
+}) => {
+  // The test server sends Content-Length without Content-Encoding, so the
+  // download is tracked and the progress bar ends at 100 %.
+  await page.goto("/web/");
+  await expect(page.locator("#startup")).toBeHidden();
+  await expect(page.locator("#startup progress")).toHaveJSProperty("value", 100);
+});
+
 test("initializes WebAssembly when the host omits its MIME type", async ({
   page,
 }) => {
