@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	sofa "github.com/CWBudde/go-sofa"
 )
 
 func TestRenderPattern(t *testing.T) {
@@ -72,6 +74,39 @@ func TestExportFile_3WayLR(t *testing.T) {
 	for _, p := range paths {
 		if !strings.HasSuffix(p, ".sofa") {
 			t.Errorf("output %q does not end in .sofa", p)
+		}
+	}
+}
+
+// TestExportFile_ExampleVis saves a bundled fixture through go-sofa and reads
+// every file back, so CI exercises go-sofa's Save validation even without the
+// proprietary fixtures that the other export tests need.
+func TestExportFile_ExampleVis(t *testing.T) {
+	src := filepath.Join("..", "..", "testdata", "gll", "example-vis.gll")
+	paths, err := ExportFile(src, Options{OutputDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("ExportFile: %v", err)
+	}
+	if len(paths) == 0 {
+		t.Fatal("no SOFA files produced")
+	}
+	for _, p := range paths {
+		f, err := sofa.Open(p)
+		if err != nil {
+			t.Fatalf("reopen %s: %v", p, err)
+		}
+		if f.M == 0 || f.N == 0 || len(f.SourcePositions) != f.M {
+			t.Errorf("%s: M=%d N=%d with %d source positions", p, f.M, f.N, len(f.SourcePositions))
+		}
+		for name, typ := range map[string]string{
+			"ListenerPositionType": f.ListenerPositionType,
+			"ReceiverPositionType": f.ReceiverPositionType,
+			"SourcePositionType":   f.SourcePositionType,
+			"EmitterPositionType":  f.EmitterPositionType,
+		} {
+			if !strings.EqualFold(typ, sofa.CoordinateCartesian) {
+				t.Errorf("%s: %s = %q, want %q", p, name, typ, sofa.CoordinateCartesian)
+			}
 		}
 	}
 }
