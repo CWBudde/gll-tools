@@ -135,6 +135,13 @@ func BuildSOFAFile(src *gll.SourceDefinition, balloon *gll.BalloonData, ctx Buil
 		DateModified:           now,
 		Comment:                buildComment(src, opts.Relative),
 	}
+	// go-sofa (since v0.3.0) requires every saved position to name its
+	// coordinate system; all positions here are Cartesian vectors.
+	f.ListenerPositionType = sofa.CoordinateCartesian
+	f.ReceiverPositionType = sofa.CoordinateCartesian
+	f.SourcePositionType = sofa.CoordinateCartesian
+	f.EmitterPositionType = sofa.CoordinateCartesian
+	f.ListenerViewType = sofa.CoordinateCartesian
 	return f, nil
 }
 
