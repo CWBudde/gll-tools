@@ -74,7 +74,7 @@ const THEME_KEY = "gll-viewer-theme";
 const THEME_MODES = ["auto", "light", "dark"];
 let currentThemeMode = "auto";
 
-// DOM Elements (initialized in DOMContentLoaded)
+// DOM Elements (initialized when the viewer starts)
 let dropZone = null;
 let fileInput = null;
 let loading = null;
@@ -105,12 +105,50 @@ const geometry = createGeometryController({
 });
 
 // Initialize WASM
-async function initWasm() {
+// onDownloadProgress, when given, receives whole percentages (0..100) while
+// gll.wasm downloads. It is only called when the size is known in advance:
+// with a Content-Length and no Content-Encoding.
+async function initWasm(onDownloadProgress) {
   const go = new Go();
-  const result = await WebAssembly.instantiateStreaming(
-    fetch("gll.wasm"),
-    go.importObject,
-  );
+  let response = await fetch("gll.wasm");
+  if (!response.ok) {
+    throw new Error(`Failed to load gll.wasm (HTTP ${response.status})`);
+  }
+  const contentType = response.headers.get("content-type");
+  const totalBytes = Number(response.headers.get("content-length"));
+  const encoding = response.headers.get("content-encoding");
+  if (
+    typeof onDownloadProgress === "function" &&
+    response.body &&
+    Number.isSafeInteger(totalBytes) &&
+    totalBytes > 0 &&
+    (!encoding || encoding === "identity")
+  ) {
+    let receivedBytes = 0;
+    let percent = 0;
+    onDownloadProgress(percent);
+    const progress = new TransformStream({
+      transform(chunk, controller) {
+        receivedBytes += chunk.byteLength;
+        const nextPercent = Math.min(
+          100,
+          Math.floor((receivedBytes / totalBytes) * 100),
+        );
+        if (nextPercent !== percent) {
+          percent = nextPercent;
+          onDownloadProgress(percent);
+        }
+        controller.enqueue(chunk);
+      },
+    });
+    response = new Response(response.body.pipeThrough(progress), {
+      headers: response.headers,
+    });
+  }
+  const result =
+    contentType === "application/wasm"
+      ? await WebAssembly.instantiateStreaming(response, go.importObject)
+      : await WebAssembly.instantiate(await response.arrayBuffer(), go.importObject);
   go.run(result.instance);
   wasmReady = true;
 }
@@ -231,15 +269,17 @@ function initTheme() {
     });
 }
 
-// Initialize
-document.addEventListener("DOMContentLoaded", async () => {
+export async function initViewer(onDownloadProgress) {
   // Boot sequence: theme, DOM, WASM, then UI bindings
   initTheme();
   initDOMElements();
-  await initWasm();
+  if (typeof Chart !== "function") {
+    throw new Error("Chart.js did not load");
+  }
+  await initWasm(onDownloadProgress);
   setupEventListeners();
   restoreCardStates();
-});
+}
 
 // Register UI event handlers for controls and visualizations
 function setupEventListeners() {

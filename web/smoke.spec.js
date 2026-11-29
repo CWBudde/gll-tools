@@ -1,6 +1,56 @@
 const path = require("path");
 const { test, expect } = require("@playwright/test");
 
+test("shows startup progress until the file chooser is ready", async ({ page }) => {
+  let releaseWasm;
+  const wasmCanLoad = new Promise((resolve) => {
+    releaseWasm = resolve;
+  });
+  await page.route("**/gll.wasm", async (route) => {
+    await wasmCanLoad;
+    await route.continue();
+  });
+
+  try {
+    const wasmRequest = page.waitForRequest("**/gll.wasm");
+    await page.goto("/web/", { waitUntil: "commit" });
+    await wasmRequest;
+    await expect(page.locator("#startup")).toBeVisible();
+    await expect(page.locator("#drop-zone")).toBeHidden();
+  } finally {
+    releaseWasm();
+  }
+
+  await expect(page.locator("#startup")).toBeHidden();
+  const chooser = page.waitForEvent("filechooser");
+  await page.locator("#drop-zone").click();
+  await chooser;
+});
+
+test("reports WASM download progress when the size is known", async ({
+  page,
+}) => {
+  // The test server sends Content-Length without Content-Encoding, so the
+  // download is tracked and the progress bar ends at 100 %.
+  await page.goto("/web/");
+  await expect(page.locator("#startup")).toBeHidden();
+  await expect(page.locator("#startup progress")).toHaveJSProperty("value", 100);
+});
+
+test("initializes WebAssembly when the host omits its MIME type", async ({
+  page,
+}) => {
+  await page.route("**/gll.wasm", async (route) => {
+    const response = await route.fetch();
+    const headers = { ...response.headers() };
+    delete headers["content-type"];
+    await route.fulfill({ response, headers });
+  });
+
+  await page.goto("/web/");
+  await page.waitForFunction(() => typeof window.parseGLL === "function");
+});
+
 // Minimal fake parsed GLL data: one box type referencing one source definition.
 // The actual file bytes (example-cl.gll) are still loaded so currentFileBytes is
 // set, but parseGLL is overridden so the test never depends on the file's contents.

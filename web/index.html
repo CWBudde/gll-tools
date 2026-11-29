@@ -64,7 +64,19 @@
         </p>
       </header>
 
-      <div id="drop-zone" class="drop-zone">
+      <div id="startup" class="loading" role="status">
+        <div class="spinner" aria-hidden="true"></div>
+        <progress
+          class="hidden"
+          max="100"
+          value="0"
+          aria-label="Downloading the GLL library"
+        ></progress>
+        <p>Loading the GLL viewer…</p>
+        <span class="hidden" aria-hidden="true"></span>
+      </div>
+
+      <div id="drop-zone" class="drop-zone hidden">
         <div class="drop-zone-content">
           <svg
             class="drop-icon"
@@ -523,6 +535,34 @@
         }
       }
     </script>
-    <script type="module" src="app.js"></script>
+    <script type="module">
+      const startup = document.getElementById("startup");
+      const spinner = startup.querySelector(".spinner");
+      const progress = startup.querySelector("progress");
+      const message = startup.querySelector("p");
+      const percentage = startup.querySelector("span");
+
+      try {
+        const { initViewer } = await import("./app.js");
+        await initViewer((percent) => {
+          const downloaded = percent === 100;
+          spinner.classList.toggle("hidden", !downloaded);
+          progress.classList.toggle("hidden", downloaded);
+          percentage.classList.toggle("hidden", downloaded);
+          progress.value = percent;
+          percentage.textContent = `${percent}%`;
+          if (downloaded) message.textContent = "Starting the GLL viewer…";
+        });
+        startup.classList.add("hidden");
+        document.getElementById("drop-zone").classList.remove("hidden");
+      } catch (error) {
+        console.error("Could not start the GLL viewer", error);
+        spinner.classList.add("hidden");
+        progress.classList.add("hidden");
+        percentage.classList.add("hidden");
+        message.textContent =
+          "Could not load the GLL viewer. Reload the page and try again.";
+      }
+    </script>
   </body>
 </html>
