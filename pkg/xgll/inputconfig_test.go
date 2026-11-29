@@ -119,7 +119,7 @@ func TestInputConfigXGLLOutput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Build statements from BoxType
-			statements := buildInputConfigStatements(tt.box.InputConfig)
+			statements := buildInputConfigStatements(boxInputConfigs(&tt.box))
 
 			// Check expected keywords are present
 			keywordSet := make(map[string]bool)
