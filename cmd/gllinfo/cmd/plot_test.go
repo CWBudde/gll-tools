@@ -12,6 +12,7 @@ import (
 )
 
 func TestPlotPolarCommand(t *testing.T) {
+	requireFixture(t, testGLLFile)
 	dir := t.TempDir()
 	out := filepath.Join(dir, "polar.svg")
 	path := filepath.FromSlash(testGLLFile)
@@ -37,6 +38,7 @@ func TestPlotPolarMissingOutput(t *testing.T) {
 }
 
 func TestPlotResponseCommand(t *testing.T) {
+	requireFixture(t, testGLLFile)
 	dir := t.TempDir()
 	out := filepath.Join(dir, "response.svg")
 	path := filepath.FromSlash(testGLLFile)
@@ -46,6 +48,7 @@ func TestPlotResponseCommand(t *testing.T) {
 }
 
 func TestPlotBalloonCommand(t *testing.T) {
+	requireFixture(t, testGLLFile)
 	dir := t.TempDir()
 	out := filepath.Join(dir, "balloon.stl")
 	path := filepath.FromSlash(testGLLFile)

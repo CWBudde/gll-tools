@@ -1,6 +1,7 @@
 package sofaexport
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -57,6 +58,9 @@ func TestFilenameStem(t *testing.T) {
 // to a temp dir, and assert files were produced.
 func TestExportFile_3WayLR(t *testing.T) {
 	src := filepath.Join("..", "..", "testdata", "gll", "3Way-LR.gll")
+	if _, err := os.Stat(src); err != nil {
+		t.Skipf("fixture %s not present: %v", src, err)
+	}
 	out := t.TempDir()
 	paths, err := ExportFile(src, Options{OutputDir: out})
 	if err != nil {

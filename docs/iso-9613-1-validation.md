@@ -66,18 +66,18 @@ ANSI S1.26-1995 closely. The remaining ~5 % residual stems from the
 choice of vapor-pressure formula (ISO 9613-1:1993 keeps the simplified
 log10(psat/pr) Magnus form; ANSI S1.26-2014 uses Hyland-Wexler).
 
-| Case                       | gll-tools (dB/m) | ISO ref (dB/m) | ratio (ref / gll) |
-| -------------------------- | ---------------: | -------------: | ----------------: |
-| 1 kHz, 20 °C, 50 % RH      |        0.003498  |       0.004665 |             1.33× |
-| 10 kHz, 20 °C, 50 % RH     |        0.019332  |       0.158839 |             8.22× |
-| 1 kHz, 20 °C, 0 % RH       |        0.001530  |       0.001530 |             1.00  |
-| 1 kHz, 20 °C, 100 % RH     |        0.006672  |       0.005422 |             0.81× |
-| 10 kHz, 0 °C, 20 % RH      |        0.016447  |       0.064314 |             3.91× |
-| 1 kHz, 50 % RH, 80 kPa     |        0.003427  |       0.004619 |             1.35× |
-| 1 kHz, 50 % RH, 120 kPa    |        0.003622  |       0.004717 |             1.30× |
-| 500 Hz, 25 °C, 70 % RH     |        0.006497  |       0.003069 |             0.47× |
-| 4 kHz, 30 °C, 30 % RH      |        0.006866  |       0.032965 |             4.80× |
-| 100 Hz, 20 °C, 50 % RH     |        0.002485  |       0.000294 |             0.12× |
+| Case                    | gll-tools (dB/m) | ISO ref (dB/m) | ratio (ref / gll) |
+| ----------------------- | ---------------: | -------------: | ----------------: |
+| 1 kHz, 20 °C, 50 % RH   |         0.003498 |       0.004665 |             1.33× |
+| 10 kHz, 20 °C, 50 % RH  |         0.019332 |       0.158839 |             8.22× |
+| 1 kHz, 20 °C, 0 % RH    |         0.001530 |       0.001530 |              1.00 |
+| 1 kHz, 20 °C, 100 % RH  |         0.006672 |       0.005422 |             0.81× |
+| 10 kHz, 0 °C, 20 % RH   |         0.016447 |       0.064314 |             3.91× |
+| 1 kHz, 50 % RH, 80 kPa  |         0.003427 |       0.004619 |             1.35× |
+| 1 kHz, 50 % RH, 120 kPa |         0.003622 |       0.004717 |             1.30× |
+| 500 Hz, 25 °C, 70 % RH  |         0.006497 |       0.003069 |             0.47× |
+| 4 kHz, 30 °C, 30 % RH   |         0.006866 |       0.032965 |             4.80× |
+| 100 Hz, 20 °C, 50 % RH  |         0.002485 |       0.000294 |             0.12× |
 
 The dry-air case (h = 0) matches because the bug is irrelevant when there
 is no water vapor. Every humid case diverges, and the divergence is
@@ -112,7 +112,7 @@ percent before substituting into the standard's empirical constants:
   several × at high frequency.
 - **CLF / SOFA / web exports** — none capture air absorption directly
   (they store source data, not propagated SPL). Plots and array
-  predictions that *use* the air-loss term will shift.
+  predictions that _use_ the air-loss term will shift.
 - **`testdata/`** — no captured propagated-SPL fixtures, so no goldens to
   refresh outside the unit test above.
 - **Ground-truth test** (`TestGroundTruth_SingleSourceOnAxis_…`) — passes
@@ -134,16 +134,16 @@ percent before substituting into the standard's empirical constants:
 
 ## References
 
-- ISO 9613-1:1993 — *Acoustics — Attenuation of sound during propagation
+- ISO 9613-1:1993 — _Acoustics — Attenuation of sound during propagation
   outdoors — Part 1: Calculation of the absorption of sound by the
-  atmosphere.*
-- ANSI/ASA S1.26-1995 (R2014) — *Methods for Calculation of the
-  Absorption of Sound by the Atmosphere.*
+  atmosphere._
+- ANSI/ASA S1.26-1995 (R2014) — _Methods for Calculation of the
+  Absorption of Sound by the Atmosphere._
 - Bass, H. E., et al. (1995). "Atmospheric absorption of sound: Further
-  developments." *J. Acoust. Soc. Am.* 97(1), 680–683.
-- Salomons, E. M. (2001). *Computational Atmospheric Acoustics.* Kluwer,
+  developments." _J. Acoust. Soc. Am._ 97(1), 680–683.
+- Salomons, E. M. (2001). _Computational Atmospheric Acoustics._ Kluwer,
   Table 3.1 (ISO 9613-1 reference values at 20 °C, 1 atm, 50 % RH).
 - sengpielaudio, "ISO 9613-1 air damping formula"
   ([sengpielaudio.com/AirdampingFormula.htm](https://sengpielaudio.com/AirdampingFormula.htm))
   — reproduced derivation explicitly stating that `h_r` is the relative
-  humidity *as a percentage*.
+  humidity _as a percentage_.

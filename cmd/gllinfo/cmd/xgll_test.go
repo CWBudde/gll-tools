@@ -14,6 +14,7 @@ import (
 // which writes to os.Stdout. We swap os.Stdout for a pipe and read it in a
 // goroutine to avoid blocking the writer.
 func TestXGLLCommand_StdoutDefault(t *testing.T) {
+	requireFixture(t, "../../../testdata/gll/D12-v10.gll")
 	origStdout := os.Stdout
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -51,6 +52,7 @@ func TestXGLLCommand_StdoutDefault(t *testing.T) {
 }
 
 func TestXGLLCommand_FileOutput(t *testing.T) {
+	requireFixture(t, "../../../testdata/gll/D12-v10.gll")
 	dir := t.TempDir()
 	out := filepath.Join(dir, "from.xgll")
 	in := filepath.FromSlash("../../../testdata/gll/D12-v10.gll")

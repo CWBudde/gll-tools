@@ -55,6 +55,7 @@ func TestCleanFilename(t *testing.T) {
 }
 
 func TestExtractCommandNoDecompress(t *testing.T) {
+	requireFixture(t, testGLLFile)
 	dir := t.TempDir()
 	path := filepath.FromSlash(testGLLFile)
 	// Exercises processZlibResource's non-decompress branch (raw .zlib output).
@@ -64,6 +65,7 @@ func TestExtractCommandNoDecompress(t *testing.T) {
 }
 
 func TestExtractCommandImagesOnly(t *testing.T) {
+	requireFixture(t, testGLLFile)
 	dir := t.TempDir()
 	path := filepath.FromSlash(testGLLFile)
 	if err := runRoot(t, "extract", "--output", dir, "--images", path); err != nil {
@@ -72,6 +74,7 @@ func TestExtractCommandImagesOnly(t *testing.T) {
 }
 
 func TestExtractCommandDataOnly(t *testing.T) {
+	requireFixture(t, testGLLFile)
 	dir := t.TempDir()
 	path := filepath.FromSlash(testGLLFile)
 	if err := runRoot(t, "extract", "--output", dir, "--data", path); err != nil {
@@ -80,6 +83,7 @@ func TestExtractCommandDataOnly(t *testing.T) {
 }
 
 func TestExtractCommandDocsOnly(t *testing.T) {
+	requireFixture(t, testGLLFile)
 	dir := t.TempDir()
 	path := filepath.FromSlash(testGLLFile)
 	if err := runRoot(t, "extract", "--output", dir, "--docs", path); err != nil {

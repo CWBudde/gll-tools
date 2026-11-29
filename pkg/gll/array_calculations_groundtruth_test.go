@@ -101,6 +101,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -204,6 +205,18 @@ func TestGroundTruth_OnAxisSpectrum_ConventionAcrossFixtures(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Skipf("testdata dir not available: %v", err)
+	}
+	// The inventory is about the real manufacturer fixtures, which are
+	// proprietary and gitignored. With only the bundled example*.gll files
+	// (as in CI) there is nothing to inventory.
+	realFixtures := 0
+	for _, e := range entries {
+		if !e.IsDir() && filepath.Ext(e.Name()) == ".gll" && !strings.HasPrefix(e.Name(), "example") {
+			realFixtures++
+		}
+	}
+	if realFixtures == 0 {
+		t.Skip("only the bundled example*.gll fixtures are present; the convention inventory needs the real (gitignored) GLL fixtures")
 	}
 
 	var convA, convB, placeholder, unknown atomic.Int64

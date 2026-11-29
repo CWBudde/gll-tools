@@ -317,8 +317,9 @@ transfer function per direction) rather than time-domain FIR.
 - [x] `build.go`: `BuildSOFAFile()` — pure function, uses
       `acoustics.ResponseIndex` for pole-deduped lookup, expands to a
       regular M = MeridianCount × ParallelCount grid
-- [x] `options.go`: `Options{Relative, OutputDir, FilenamePattern,
-      SourceFilter, UseCaseFilter, Overwrite}` with `withDefaults()`
+- [x] `options.go`:
+      `Options{Relative, OutputDir, FilenamePattern, SourceFilter, UseCaseFilter, Overwrite}`
+      with `withDefaults()`
 - [x] `export.go`: `ExportSourceBalloon()` (single file), `ExportFile()`
       (iterates sources × balloons, lazy-loads balloon responses)
 - [x] Filename pattern rendering with `{gll}` / `{source}` / `{usecase}`
@@ -341,9 +342,9 @@ transfer function per direction) rather than time-domain FIR.
       (and chained `replace ../go-hdf` for go-hdf5)
 - [x] `go test ./...` green in both `../go-sofa` and `gll-tools` (17 packages)
 - [x] `just lint` clean (no goconst/gosec/revive issues)
-- [x] End-to-end smoke run on real fixture: `gllinfo export sofa
-      testdata/gll/3Way-LR.gll -o /tmp/sofa-out -v` writes 3 ~1.4 MB .sofa
-      files (LF/MF/HF drivers)
+- [x] End-to-end smoke run on real fixture:
+      `gllinfo export sofa testdata/gll/3Way-LR.gll -o /tmp/sofa-out -v`
+      writes 3 ~1.4 MB .sofa files (LF/MF/HF drivers)
 
 #### 7.6.5 Deferred / out of scope
 

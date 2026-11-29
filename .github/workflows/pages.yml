@@ -50,6 +50,9 @@ jobs:
           path: web
 
   deploy:
+    # The github-pages environment only accepts deployments from main, so
+    # pushes to other branches only build.
+    if: github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
