@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -13,6 +14,16 @@ const (
 	testGLLFile        = "../../../testdata/gll/D12-v10.gll"
 	testGLLFileFilters = "../../../testdata/gll/3Way-LR.gll"
 )
+
+// requireFixture skips t when the GLL fixture at path is absent. The real
+// manufacturer GLL files are proprietary and gitignored (testdata/gll/*), so
+// they exist only on machines that have them; CI has just example*.gll.
+func requireFixture(t *testing.T, path string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.FromSlash(path)); err != nil {
+		t.Skipf("fixture %s not present: %v", path, err)
+	}
+}
 
 // resetFlags restores every flag in cmd and its subcommands to its default
 // value. Cobra retains parsed flag values in package-level variables across
@@ -39,6 +50,7 @@ func runRoot(t *testing.T, args ...string) error {
 }
 
 func TestInfoCommand(t *testing.T) {
+	requireFixture(t, testGLLFile)
 	path := filepath.FromSlash(testGLLFile)
 	if err := runRoot(t, path); err != nil {
 		t.Fatalf("info command failed: %v", err)
@@ -46,6 +58,7 @@ func TestInfoCommand(t *testing.T) {
 }
 
 func TestInfoCommandJSON(t *testing.T) {
+	requireFixture(t, testGLLFile)
 	path := filepath.FromSlash(testGLLFile)
 	if err := runRoot(t, "--json", path); err != nil {
 		t.Fatalf("info --json command failed: %v", err)
@@ -60,6 +73,7 @@ func TestInfoCommandMissingFile(t *testing.T) {
 }
 
 func TestConfigCommand(t *testing.T) {
+	requireFixture(t, testGLLFileFilters)
 	path := filepath.FromSlash(testGLLFileFilters)
 	if err := runRoot(t, "config", path); err != nil {
 		t.Fatalf("config command failed: %v", err)
@@ -67,6 +81,7 @@ func TestConfigCommand(t *testing.T) {
 }
 
 func TestConfigCommandJSON(t *testing.T) {
+	requireFixture(t, testGLLFileFilters)
 	path := filepath.FromSlash(testGLLFileFilters)
 	if err := runRoot(t, "config", "--json", path); err != nil {
 		t.Fatalf("config --json command failed: %v", err)
@@ -74,6 +89,7 @@ func TestConfigCommandJSON(t *testing.T) {
 }
 
 func TestConfigCommandFiltersOnly(t *testing.T) {
+	requireFixture(t, testGLLFileFilters)
 	path := filepath.FromSlash(testGLLFileFilters)
 	if err := runRoot(t, "config", "--filters", path); err != nil {
 		t.Fatalf("config --filters command failed: %v", err)
@@ -81,6 +97,7 @@ func TestConfigCommandFiltersOnly(t *testing.T) {
 }
 
 func TestConfigCommandLimitsOnly(t *testing.T) {
+	requireFixture(t, testGLLFile)
 	path := filepath.FromSlash(testGLLFile)
 	if err := runRoot(t, "config", "--limits", path); err != nil {
 		t.Fatalf("config --limits command failed: %v", err)
@@ -88,6 +105,7 @@ func TestConfigCommandLimitsOnly(t *testing.T) {
 }
 
 func TestConfigCommandWarningsOnly(t *testing.T) {
+	requireFixture(t, testGLLFile)
 	path := filepath.FromSlash(testGLLFile)
 	if err := runRoot(t, "config", "--warnings", path); err != nil {
 		t.Fatalf("config --warnings command failed: %v", err)
@@ -95,6 +113,7 @@ func TestConfigCommandWarningsOnly(t *testing.T) {
 }
 
 func TestExtractCommand(t *testing.T) {
+	requireFixture(t, testGLLFile)
 	dir := t.TempDir()
 	path := filepath.FromSlash(testGLLFile)
 	if err := runRoot(t, "extract", "--output", dir, path); err != nil {

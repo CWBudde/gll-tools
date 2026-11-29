@@ -12,6 +12,7 @@ import (
 )
 
 func TestTailCommand(t *testing.T) {
+	requireFixture(t, testGLLFile)
 	path := filepath.FromSlash(testGLLFile)
 	if err := runRoot(t, "tail", path); err != nil {
 		t.Fatalf("tail command failed: %v", err)
@@ -22,6 +23,7 @@ func TestTailCommand(t *testing.T) {
 // non-empty trailing data, which engages the print helpers (records, strings,
 // presets) that the empty-tail file does not.
 func TestTailCommandWithTailData(t *testing.T) {
+	requireFixture(t, testGLLFileFilters)
 	path := filepath.FromSlash(testGLLFileFilters)
 	if err := runRoot(t, "tail", path); err != nil {
 		t.Fatalf("tail command on filters file failed: %v", err)

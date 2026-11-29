@@ -14,6 +14,9 @@ func TestFromGLLCommand_FileOutput(t *testing.T) {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "from.xgll")
 	in := filepath.FromSlash("../../../testdata/gll/D12-v10.gll")
+	if _, err := os.Stat(in); err != nil {
+		t.Skipf("fixture %s not present: %v", in, err)
+	}
 
 	rootCmd.SetArgs([]string{"from-gll", in, "--output", out})
 	rootCmd.SetOut(&bytes.Buffer{})
