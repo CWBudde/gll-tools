@@ -323,7 +323,7 @@ func (e *gllEncoder) encodeBoxType(box *gllbin.BoxType) ([]byte, error) {
 	}
 
 	// Write InputConfigBuffer
-	inputConfigBuffer, err := e.encodeInputConfigBuffer(box.InputConfig)
+	inputConfigBuffer, err := e.encodeInputConfigBuffer(boxInputConfigs(box))
 	if err != nil {
 		return nil, fmt.Errorf("encode input config: %w", err)
 	}
@@ -713,34 +713,29 @@ func (e *gllEncoder) encodeFace(face *gllbin.Face) ([]byte, error) {
 	return encodeBlock(0, content.Bytes()), nil
 }
 
-func (e *gllEncoder) encodeInputConfigBuffer(inputConfig *gllbin.BoxInputConfig) ([]byte, error) {
-	// Return empty block if no input config
-	if inputConfig == nil {
+// encodeInputConfigBuffer writes the counted InputConfigBuffer: a buffer
+// block (size, vcheck, sub-version) holding the count and one BoxInputConfig
+// block per configuration. An empty buffer is a bare int32 zero.
+func (e *gllEncoder) encodeInputConfigBuffer(configs []gllbin.BoxInputConfig) ([]byte, error) {
+	if len(configs) == 0 {
 		var buf bytes.Buffer
 		_ = binary.Write(&buf, binary.LittleEndian, int32(0))
 		return buf.Bytes(), nil
 	}
 
-	// Encode the BoxInputConfig (which itself starts with an int32 size +
-	// vcheck + subver + content).
-	configBlock, err := e.encodeBoxInputConfig(inputConfig)
-	if err != nil {
-		return nil, fmt.Errorf("encode box input config: %w", err)
+	var content bytes.Buffer
+	//nolint:gosec // configuration count is bounded by the parsed box type
+	if err := binary.Write(&content, binary.LittleEndian, int32(len(configs))); err != nil {
+		return nil, fmt.Errorf("write input config count: %w", err)
 	}
-
-	// The InputConfigBuffer wraps the single BoxInputConfig block in an
-	// outer size header. The outer size is just int32 (no vcheck/subver of
-	// its own). parseInputConfigBuffer reads the outer size, then descends
-	// into parseBoxInputConfig which reads its own size+vcheck+subver.
-	//
-	// Total buffer size = 4 (size field) + len(configBlock).
-	var buf bytes.Buffer
-	//nolint:gosec // configBlock length is bounded by encoder output
-	if err := binary.Write(&buf, binary.LittleEndian, int32(4+len(configBlock))); err != nil {
-		return nil, fmt.Errorf("write input config buffer size: %w", err)
+	for i := range configs {
+		block, err := e.encodeBoxInputConfig(&configs[i])
+		if err != nil {
+			return nil, fmt.Errorf("encode input config %d (%s): %w", i, configs[i].Key, err)
+		}
+		content.Write(block)
 	}
-	buf.Write(configBlock)
-	return buf.Bytes(), nil
+	return encodeBlock(0, content.Bytes()), nil
 }
 
 func (e *gllEncoder) encodeBoxInputConfig(config *gllbin.BoxInputConfig) ([]byte, error) {

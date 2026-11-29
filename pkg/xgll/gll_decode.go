@@ -323,7 +323,7 @@ func buildBoxTypeStatements(db *gllbin.Database) []Statement {
 		}
 
 		// InputConfig
-		statements = append(statements, buildInputConfigStatements(box.InputConfig)...)
+		statements = append(statements, buildInputConfigStatements(boxInputConfigs(&box))...)
 
 		// ReferencePoint
 		if box.ReferencePoint != nil {
@@ -369,27 +369,41 @@ func buildBoxTypeStatements(db *gllbin.Database) []Statement {
 	return statements
 }
 
-// buildInputConfigStatements generates XGLL statements for BoxInputConfig.
-func buildInputConfigStatements(cfg *gllbin.BoxInputConfig) []Statement {
-	if cfg == nil {
+// boxInputConfigs returns every input configuration of box. InputConfigs is
+// authoritative; a box that only sets InputConfig has that one configuration.
+func boxInputConfigs(box *gllbin.BoxType) []gllbin.BoxInputConfig {
+	if len(box.InputConfigs) > 0 {
+		return box.InputConfigs
+	}
+	if box.InputConfig != nil {
+		return []gllbin.BoxInputConfig{*box.InputConfig}
+	}
+	return nil
+}
+
+// buildInputConfigStatements generates the XGLL statements for a box's input
+// configurations: one "Input Configurations" count, then each configuration.
+func buildInputConfigStatements(configs []gllbin.BoxInputConfig) []Statement {
+	if len(configs) == 0 {
 		return nil
 	}
 
-	var statements []Statement
+	statements := []Statement{
+		newStatement("Input Configurations", numberValue(float64(len(configs)))),
+	}
+	for i := range configs {
+		cfg := &configs[i]
 
-	// Input Configurations header (always 1 for embedded config)
-	statements = append(statements, newStatement("Input Configurations", numberValue(1)))
+		// Input Configuration declaration
+		statements = append(statements, newStatement("Input Configuration",
+			stringValue(cfg.Label),
+			stringValue(cfg.Key),
+		))
 
-	// Input Configuration declaration
-	statements = append(statements, newStatement("Input Configuration",
-		stringValue(cfg.Label),
-		stringValue(cfg.Key),
-	))
-
-	// Inputs header and items
-	if len(cfg.Inputs) > 0 {
+		if len(cfg.Inputs) == 0 {
+			continue
+		}
 		statements = append(statements, newStatement("Inputs", numberValue(float64(len(cfg.Inputs)))))
-
 		for _, input := range cfg.Inputs {
 			// Input declaration
 			statements = append(statements, newStatement("Input", stringValue(input.Label)))
@@ -402,7 +416,6 @@ func buildInputConfigStatements(cfg *gllbin.BoxInputConfig) []Statement {
 			// Links header and items
 			if len(input.SourceLinks) > 0 {
 				statements = append(statements, newStatement("Links", numberValue(float64(len(input.SourceLinks)))))
-
 				for _, link := range input.SourceLinks {
 					statements = append(statements, newStatement("Link",
 						stringValue(link.SourceKey),

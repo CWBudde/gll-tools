@@ -607,3 +607,95 @@ func TestEncodeBlock_Roundtrip(t *testing.T) {
 		t.Errorf("subVer bytes = %x %x, want 07 00", block[6], block[7])
 	}
 }
+
+// TestRoundTripBoxInputConfigsViaXGLLText carries a box with two input
+// configurations through GLL model → XGLL text → GLL model → binary GLL →
+// parsed GLL. Every configuration and its routing must survive, and
+// InputConfig must stay the first configuration.
+func TestRoundTripBoxInputConfigsViaXGLLText(t *testing.T) {
+	src := SyntheticSource("Full Range", "src1", 90.0)
+	configs := []gllbin.BoxInputConfig{
+		{Label: "90", Key: "cfg90", Inputs: []gllbin.BoxInput{{
+			Label:          "In",
+			RatedImpedance: 8,
+			SourceLinks:    []gllbin.SourceFilterLink{{SourceKey: "src1", FilterGrpKey: "LPF"}},
+		}}},
+		{Label: "120", Key: "cfg120", Inputs: []gllbin.BoxInput{{
+			Label: "In",
+			SourceLinks: []gllbin.SourceFilterLink{
+				{SourceKey: "src1", FilterGrpKey: "HPF"},
+				{SourceKey: "src1", FilterGrpKey: "EQ"},
+			},
+		}}},
+	}
+	box := gllbin.BoxType{Label: "TestBox", Key: "boxKey", InputConfigs: configs}
+	box.InputConfig = &box.InputConfigs[0]
+
+	file := &gllbin.File{}
+	file.Header.Magic = "EGLL"
+	file.Header.FormatID = "EASE_GLL"
+	file.Header.FormatVersion = 4
+	file.GenSystem.Label = "Synthetic"
+	file.GenSystem.Key = "synSys"
+	file.GenSystem.Type = gllbin.SystemTypeLoudspeaker
+	file.GenSystem.SubVersion = 3
+	file.Database = &gllbin.Database{
+		SubVersion:        3,
+		SourceDefinitions: []gllbin.SourceDefinitionItem{src},
+		BoxTypes:          []gllbin.BoxType{box},
+	}
+
+	doc, err := BuildXGLLDocument(file)
+	if err != nil {
+		t.Fatalf("build xgll: %v", err)
+	}
+	var textBuf bytes.Buffer
+	if err := WriteXGLL(doc, &textBuf); err != nil {
+		t.Fatalf("write xgll text: %v", err)
+	}
+	parsedDoc, err := Parse(&textBuf)
+	if err != nil {
+		t.Fatalf("parse xgll text: %v", err)
+	}
+	roundFile, err := BuildGLLFile(parsedDoc)
+	if err != nil {
+		t.Fatalf("build gll file: %v", err)
+	}
+	var bin bytes.Buffer
+	if err := EncodeFile(roundFile, &bin); err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	parsed, err := gllbin.Parse(bytes.NewReader(bin.Bytes()))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if parsed.Database == nil || len(parsed.Database.BoxTypes) != 1 {
+		t.Fatalf("expected 1 BoxType, got db=%v", parsed.Database)
+	}
+
+	got := parsed.Database.BoxTypes[0]
+	if len(got.InputConfigs) != len(configs) {
+		t.Fatalf("InputConfigs len = %d, want %d", len(got.InputConfigs), len(configs))
+	}
+	for i, want := range configs {
+		cfg := got.InputConfigs[i]
+		if cfg.Label != want.Label || cfg.Key != want.Key || len(cfg.Inputs) != len(want.Inputs) {
+			t.Fatalf("config %d = %+v, want %+v", i, cfg, want)
+		}
+		in, wantIn := cfg.Inputs[0], want.Inputs[0]
+		if in.Label != wantIn.Label || in.RatedImpedance != wantIn.RatedImpedance {
+			t.Errorf("config %d input = %+v, want %+v", i, in, wantIn)
+		}
+		if len(in.SourceLinks) != len(wantIn.SourceLinks) {
+			t.Fatalf("config %d links = %+v, want %+v", i, in.SourceLinks, wantIn.SourceLinks)
+		}
+		for j := range wantIn.SourceLinks {
+			if in.SourceLinks[j] != wantIn.SourceLinks[j] {
+				t.Errorf("config %d link %d = %+v, want %+v", i, j, in.SourceLinks[j], wantIn.SourceLinks[j])
+			}
+		}
+	}
+	if got.InputConfig == nil || got.InputConfig.Key != "cfg90" {
+		t.Errorf("InputConfig = %+v, want the first configuration", got.InputConfig)
+	}
+}

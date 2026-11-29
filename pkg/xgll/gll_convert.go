@@ -619,61 +619,59 @@ func parseBoxTypeContent(box *gllbin.BoxType, statements []Statement, startIdx i
 }
 
 // parseInputConfigStatement handles a single InputConfig-related statement.
+// Each "Input Configuration" starts a new configuration in box.InputConfigs;
+// the statements after it apply to that configuration. box.InputConfig
+// keeps pointing at the first configuration.
 func parseInputConfigStatement(box *gllbin.BoxType, keyword string, args []Value) {
-	switch keyword {
-	case "input configurations":
-		// Count is informational only
-		return
-
-	case "input configuration":
+	if keyword == "input configuration" {
 		// "Input Configuration", label, key
 		if len(args) >= 2 {
-			box.InputConfig = &gllbin.BoxInputConfig{
+			box.InputConfigs = append(box.InputConfigs, gllbin.BoxInputConfig{
 				Label: stringArg(args, 0),
 				Key:   stringArg(args, 1),
-			}
+			})
+			box.InputConfig = &box.InputConfigs[0]
 		}
+		return
+	}
 
+	// "Input Configurations", count is informational only. Everything else
+	// applies to the configuration declared last.
+	if len(box.InputConfigs) == 0 {
+		return
+	}
+	cfg := &box.InputConfigs[len(box.InputConfigs)-1]
+
+	switch keyword {
 	case "inputs":
 		// "Inputs", count - count is informational, inputs follow
-		if box.InputConfig != nil {
-			count := int(numberArg(args, 0))
-			box.InputConfig.Inputs = make([]gllbin.BoxInput, 0, count)
-		}
+		cfg.Inputs = make([]gllbin.BoxInput, 0, int(numberArg(args, 0)))
 
 	case "input":
 		// "Input", label - starts a new input
-		if box.InputConfig != nil {
-			input := gllbin.BoxInput{
-				Label: stringArg(args, 0),
-			}
-			box.InputConfig.Inputs = append(box.InputConfig.Inputs, input)
-		}
+		cfg.Inputs = append(cfg.Inputs, gllbin.BoxInput{Label: stringArg(args, 0)})
 
 	case "rated impedance":
 		// "Rated Impedance", value - applies to last input
-		if box.InputConfig != nil && len(box.InputConfig.Inputs) > 0 {
-			idx := len(box.InputConfig.Inputs) - 1
-			box.InputConfig.Inputs[idx].RatedImpedance = numberArg(args, 0)
+		if len(cfg.Inputs) > 0 {
+			cfg.Inputs[len(cfg.Inputs)-1].RatedImpedance = numberArg(args, 0)
 		}
 
 	case "links":
 		// "Links", count - count is informational, links follow
-		if box.InputConfig != nil && len(box.InputConfig.Inputs) > 0 {
-			idx := len(box.InputConfig.Inputs) - 1
-			count := int(numberArg(args, 0))
-			box.InputConfig.Inputs[idx].SourceLinks = make([]gllbin.SourceFilterLink, 0, count)
+		if len(cfg.Inputs) > 0 {
+			idx := len(cfg.Inputs) - 1
+			cfg.Inputs[idx].SourceLinks = make([]gllbin.SourceFilterLink, 0, int(numberArg(args, 0)))
 		}
 
 	case "link":
 		// "Link", sourceKey, filterGrpKey - adds to last input
-		if box.InputConfig != nil && len(box.InputConfig.Inputs) > 0 && len(args) >= 2 {
-			idx := len(box.InputConfig.Inputs) - 1
-			link := gllbin.SourceFilterLink{
+		if len(cfg.Inputs) > 0 && len(args) >= 2 {
+			idx := len(cfg.Inputs) - 1
+			cfg.Inputs[idx].SourceLinks = append(cfg.Inputs[idx].SourceLinks, gllbin.SourceFilterLink{
 				SourceKey:    stringArg(args, 0),
 				FilterGrpKey: stringArg(args, 1),
-			}
-			box.InputConfig.Inputs[idx].SourceLinks = append(box.InputConfig.Inputs[idx].SourceLinks, link)
+			})
 		}
 	}
 }
