@@ -187,6 +187,12 @@ header h1 {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  #startup .spinner {
+    animation: none;
+  }
+}
+
 /* Error */
 .error {
   background: #fef2f2;

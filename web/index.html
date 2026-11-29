@@ -64,7 +64,12 @@
         </p>
       </header>
 
-      <div id="drop-zone" class="drop-zone">
+      <div id="startup" class="loading" role="status">
+        <div class="spinner" aria-hidden="true"></div>
+        <p>Loading the GLL viewer…</p>
+      </div>
+
+      <div id="drop-zone" class="drop-zone hidden">
         <div class="drop-zone-content">
           <svg
             class="drop-icon"
@@ -523,6 +528,20 @@
         }
       }
     </script>
-    <script type="module" src="app.js"></script>
+    <script type="module">
+      const startup = document.getElementById("startup");
+
+      try {
+        const { initViewer } = await import("./app.js");
+        await initViewer();
+        startup.classList.add("hidden");
+        document.getElementById("drop-zone").classList.remove("hidden");
+      } catch (error) {
+        console.error("Could not start the GLL viewer", error);
+        startup.querySelector(".spinner").classList.add("hidden");
+        startup.querySelector("p").textContent =
+          "Could not load the GLL viewer. Reload the page and try again.";
+      }
+    </script>
   </body>
 </html>
