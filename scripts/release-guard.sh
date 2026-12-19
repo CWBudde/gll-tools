@@ -384,6 +384,30 @@ cmd_gate() {
 	green "${version} is clear to release"
 }
 
+# AWK_FENCE is the awk rule that both changelog readers below start with. It
+# keeps `fence` true while a line is inside a fenced code block, because such a
+# line is never a heading: a shell comment in an example must not end the
+# release notes, and a quoted "## [v0.7.0]" is not a release.
+#
+# The block is the one CommonMark defines. It opens with three or more
+# backticks or tildes after at most three spaces. It closes with the same
+# character, at least as many of them, and nothing behind them, so a shorter or
+# different fence inside the block is content. A carriage return at the end of
+# the line is ignored, so a changelog with CRLF line endings reads the same.
+# shellcheck disable=SC2016
+AWK_FENCE='
+      {
+        s = $0; sub(/\r$/, "", s); sub(/^ ? ? ?/, "", s)
+        c = substr(s, 1, 1); n = 0
+        if (c == "`" || c == "~") while (substr(s, n + 1, 1) == c) n++
+        rest = substr(s, n + 1)
+        if (!fence) {
+          if (n >= 3 && !(c == "`" && index(rest, "`"))) {fence = 1; fchar = c; flen = n}
+        } else if (c == fchar && n >= flen && rest ~ /^[ \t]*$/) {
+          fence = 0
+        }
+      }'
+
 # changelog_section prints the CHANGELOG.md section of a version (at most 40
 # lines). Same heading-boundary rule as the gate, for the same reason: a
 # "## 0.8.0-rc1" section preceding the real one would otherwise be picked up
@@ -394,17 +418,17 @@ cmd_gate() {
 # The section ends at the next heading of the same or a higher level, not at
 # any heading: a "### Changed" below "## [v0.8.0]" belongs to the section, and
 # stopping there would leave the notes empty. A level-one heading ends it too.
-# Lines inside a fenced code block are never headings, so a shell comment in an
-# example does not end the notes.
+#
+# awk counts the 40 lines itself. Piping into `head -40` let awk die of SIGPIPE
+# on a long section, which `pipefail` turns into a failure of this function.
 changelog_section() {
-	awk -v v="$(printf '%s' "${1#v}" | sed 's/[.]/[.]/g')" '
-      /^(```|~~~)/ {fence = !fence}
+	awk -v v="$(printf '%s' "${1#v}" | sed 's/[.]/[.]/g')" "$AWK_FENCE"'
       !f && !fence && tolower($0) ~ "^##+ *\\[?v?" tolower(v) "\\]?([^0-9.-].*)?$" {
         match($0, /^#+/); level = RLENGTH; f = 1; next
       }
       f && !fence && match($0, /^#+ /) && RLENGTH - 1 <= level {exit}
-      f {print}
-    ' CHANGELOG.md | head -40
+      f {if (++lines > 40) exit; print}
+    ' CHANGELOG.md
 }
 
 # untagged_sections lists the versions that CHANGELOG.md has a section for but
@@ -416,7 +440,9 @@ changelog_section() {
 untagged_sections() {
 	local releasing="${1:-}" line version
 	[ -f CHANGELOG.md ] || return 0
-	{ grep -iE '^##+ *\[?v?[0-9]+\.[0-9]+\.[0-9]+\]?([^0-9.-].*)?$' CHANGELOG.md || true; } |
+	awk "$AWK_FENCE"'
+      !fence && tolower($0) ~ /^##+ *\[?v?[0-9]+\.[0-9]+\.[0-9]+\]?([^0-9.-].*)?$/ {print}
+    ' CHANGELOG.md |
 		while IFS= read -r line; do
 			if printf '%s' "$line" | grep -qi 'never tagged'; then
 				continue
