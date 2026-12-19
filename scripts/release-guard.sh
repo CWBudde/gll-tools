@@ -27,14 +27,30 @@
 #   scripts/release-guard.sh unreleased      # untagged work sitting on main?
 #   scripts/release-guard.sh gate vX.Y.Z     # all release preconditions
 #   scripts/release-guard.sh tag  vX.Y.Z     # gate, then create and push the tag
+#   scripts/release-guard.sh notes vX.Y.Z    # the release notes the tag will carry
+#   scripts/release-guard.sh sync            # replace this copy with the canonical one
 #
 # Prefer the justfile wrappers: `just check-deps`, `just tag-release vX.Y.Z`.
+#
+# One file, many repositories. The canonical copy of this script lives in
+# algo-dsp, where scripts/release_guard_test.go tests it. Every other repository
+# of the family carries a byte-identical copy, so nothing in it may depend on
+# the repository it runs in. Change it in algo-dsp, then run `sync` in the
+# others. The gate warns when a copy has fallen behind. This rule exists because
+# the copies did drift: in December 2026 there were four versions in ten
+# repositories, six of which bash 3.2 (the /bin/bash of macOS) could not parse,
+# and nine of which wrote empty release notes into every tag.
 
 set -euo pipefail
 
 export GOPRIVATE="${GOPRIVATE:-github.com/cwbudde}"
 
 SIBLING_PREFIX="github.com/cwbudde/"
+
+# Where the canonical copy lives. The URL can be overridden for tests.
+CANONICAL_MODULE="github.com/cwbudde/algo-dsp"
+CANONICAL_URL="${RELEASE_GUARD_CANONICAL_URL:-https://raw.githubusercontent.com/CWBudde/algo-dsp/main/scripts/release-guard.sh}"
+SELF="${BASH_SOURCE[0]}"
 
 red() { printf '\033[31m%s\033[0m\n' "$*"; }
 green() { printf '\033[32m%s\033[0m\n' "$*"; }
@@ -101,20 +117,26 @@ cmd_deps() {
 	# shellcheck disable=SC2086
 	out=$(go list -m -u -f '{{.Path}} {{.Version}}{{if .Update}} -> {{.Update.Version}}{{end}}' $mods 2>/dev/null)
 
+	# `behind` is local on purpose. FAILED is shared with the gate, which calls
+	# this function after its own checks: testing FAILED here printed "siblings
+	# are behind" whenever any earlier gate check had failed.
+	local behind=0
 	while IFS= read -r line; do
 		[ -z "$line" ] && continue
 		if [[ $line == *" -> "* ]]; then
 			fail "$line"
+			behind=1
 		else
 			ok "$line"
 		fi
 	done <<<"$out"
 
-	if [ "$FAILED" -ne 0 ]; then
+	if [ "$behind" -ne 0 ]; then
 		echo
 		red "Sibling dependencies are behind their latest tags."
 		echo "Bump them with:  go get <module>@<version> && go mod tidy"
-		echo "If a bump is deliberately deferred, say so in PLAN.md and re-run."
+		echo "If a bump is deliberately deferred, record the reason in this"
+		echo "repository's maintenance notes and re-run."
 	fi
 }
 
@@ -242,12 +264,32 @@ cmd_gate() {
 		ver_re=$(printf '%s' "${version#v}" | sed 's/[.]/[.]/g')
 		if grep -qiE "^##+ *\[?v?${ver_re}\]?([^0-9.-].*)?$" CHANGELOG.md; then
 			ok "CHANGELOG.md has a section for ${version}"
+			# The section becomes the tag message. An empty one means either
+			# that nothing was written or that changelog_section cannot read
+			# this heading style; both must be seen before the tag exists.
+			if [ -z "$(changelog_section "$version" | tr -d '[:space:]')" ]; then
+				fail "the CHANGELOG.md section for ${version} is empty — the tag would carry no release notes"
+			fi
 		else
 			fail "CHANGELOG.md has no section for ${version}"
 			echo "      A tag whose changelog section does not exist is how the"
 			echo "      phantom algo-fft v0.7.5 happened. Promote [Unreleased]."
 		fi
+
+		# The reverse of the check above: a section whose tag does not exist.
+		# A warning, not a failure, because the history cannot be repaired by
+		# the release that finds it.
+		local phantom
+		phantom=$(untagged_sections "$version" | tr '\n' ' ')
+		if [ -n "${phantom// /}" ]; then
+			warn "CHANGELOG.md has sections for versions that were never tagged: ${phantom% }"
+			echo '      Add "never tagged" to such a heading, or fold the section into'
+			echo "      the release that shipped its changes."
+		fi
 	fi
+
+	# --- this script itself --------------------------------------------------
+	check_canonical
 
 	# --- API compatibility -------------------------------------------------
 	if [ -z "$base" ]; then
@@ -342,6 +384,155 @@ cmd_gate() {
 	green "${version} is clear to release"
 }
 
+# AWK_FENCE is the awk rule that both changelog readers below start with. It
+# keeps `fence` true while a line is inside a fenced code block, because such a
+# line is never a heading: a shell comment in an example must not end the
+# release notes, and a quoted "## [v0.7.0]" is not a release.
+#
+# The block is the one CommonMark defines. It opens with three or more
+# backticks or tildes after at most three spaces. It closes with the same
+# character, at least as many of them, and nothing behind them, so a shorter or
+# different fence inside the block is content. A carriage return at the end of
+# the line is ignored, so a changelog with CRLF line endings reads the same.
+# shellcheck disable=SC2016
+AWK_FENCE='
+      {
+        s = $0; sub(/\r$/, "", s); sub(/^ ? ? ?/, "", s)
+        c = substr(s, 1, 1); n = 0
+        if (c == "`" || c == "~") while (substr(s, n + 1, 1) == c) n++
+        rest = substr(s, n + 1)
+        if (!fence) {
+          if (n >= 3 && !(c == "`" && index(rest, "`"))) {fence = 1; fchar = c; flen = n}
+        } else if (c == fchar && n >= flen && rest ~ /^[ \t]*$/) {
+          fence = 0
+        }
+      }'
+
+# changelog_section prints the CHANGELOG.md section of a version (at most 40
+# lines). Same heading-boundary rule as the gate, for the same reason: a
+# "## 0.8.0-rc1" section preceding the real one would otherwise be picked up
+# and embedded as this tag's release notes. Case-insensitive like the gate's
+# `grep -qiE`, so a "## [V0.8.0]" heading the gate accepts also yields notes
+# (tolower, since BSD awk has no IGNORECASE).
+#
+# The section ends at the next heading of the same or a higher level, not at
+# any heading: a "### Changed" below "## [v0.8.0]" belongs to the section, and
+# stopping there would leave the notes empty. A level-one heading ends it too.
+#
+# awk counts the 40 lines itself. Piping into `head -40` let awk die of SIGPIPE
+# on a long section, which `pipefail` turns into a failure of this function.
+changelog_section() {
+	awk -v v="$(printf '%s' "${1#v}" | sed 's/[.]/[.]/g')" "$AWK_FENCE"'
+      !f && !fence && tolower($0) ~ "^##+ *\\[?v?" tolower(v) "\\]?([^0-9.-].*)?$" {
+        match($0, /^#+/); level = RLENGTH; f = 1; next
+      }
+      f && !fence && match($0, /^#+ /) && RLENGTH - 1 <= level {exit}
+      f {if (++lines > 40) exit; print}
+    ' CHANGELOG.md
+}
+
+# untagged_sections lists the versions that CHANGELOG.md has a section for but
+# that no tag exists for, one per line. The version being released ($1) is
+# skipped, and so is a heading that says "never tagged": that is how a section
+# is kept for the record once the gap is known. This is the state the header of
+# this file describes ("a CHANGELOG section for a version nobody had ever
+# tagged"); it returned twice, as algo-dsp v0.14.0 and algo-acoustics v0.1.0.
+untagged_sections() {
+	local releasing="${1:-}" line version
+	[ -f CHANGELOG.md ] || return 0
+	awk "$AWK_FENCE"'
+      !fence && tolower($0) ~ /^##+ *\[?v?[0-9]+\.[0-9]+\.[0-9]+\]?([^0-9.-].*)?$/ {print}
+    ' CHANGELOG.md |
+		while IFS= read -r line; do
+			if printf '%s' "$line" | grep -qi 'never tagged'; then
+				continue
+			fi
+			version="v$(printf '%s' "$line" | sed -E 's/^#+ *\[?[vV]?([0-9]+\.[0-9]+\.[0-9]+).*$/\1/')"
+			[ "$version" = "$releasing" ] && continue
+			git rev-parse --verify --quiet "refs/tags/${version}" >/dev/null || echo "$version"
+		done
+}
+
+# is_canonical reports whether this copy is the canonical one.
+is_canonical() {
+	[ "$(go list -m 2>/dev/null)" = "$CANONICAL_MODULE" ]
+}
+
+# check_canonical compares this file with the canonical copy and warns when
+# they differ. It never fails the gate: a release must not depend on reaching
+# GitHub's raw file host, and a stale copy is a reason to sync, not to stop.
+check_canonical() {
+	if is_canonical; then
+		return 0
+	fi
+	local tmp
+	if ! tmp=$(mktemp) || ! curl -fsSL --max-time 15 "$CANONICAL_URL" -o "$tmp" 2>/dev/null; then
+		rm -f "${tmp:-}"
+		warn "could not fetch the canonical release-guard.sh — this copy is unverified"
+		return 0
+	fi
+	if cmp -s "$tmp" "$SELF"; then
+		ok "release-guard.sh matches the canonical copy"
+	else
+		warn "release-guard.sh differs from the canonical copy in algo-dsp — run: $SELF sync"
+	fi
+	rm -f "$tmp"
+}
+
+cmd_notes() {
+	local version="$1" notes
+	if [ ! -f CHANGELOG.md ]; then
+		red "no CHANGELOG.md in $(pwd)" >&2
+		return 1
+	fi
+	notes=$(changelog_section "$version")
+	if [ -z "$(printf '%s' "$notes" | tr -d '[:space:]')" ]; then
+		red "CHANGELOG.md has no release notes for ${version}" >&2
+		return 1
+	fi
+	printf '%s\n' "$notes"
+}
+
+cmd_sync() {
+	if is_canonical; then
+		ok "this is the canonical copy — nothing to sync"
+		return 0
+	fi
+	# The download goes to a new file next to this one and is then renamed over
+	# it. Writing into the running script instead would change the bytes bash is
+	# still reading.
+	#
+	# Every step is checked by hand. main calls this function in a `||` list,
+	# which disables errexit for everything in it, so an unchecked failure would
+	# fall through to the success message.
+	local tmp
+	if ! tmp=$(mktemp "${SELF}.XXXXXX"); then
+		fail "could not create a file next to ${SELF} — this copy is unchanged"
+		return 1
+	fi
+	if ! curl -fsSL --max-time 30 "$CANONICAL_URL" -o "$tmp"; then
+		rm -f "$tmp"
+		fail "could not fetch ${CANONICAL_URL}"
+		return 1
+	fi
+	if ! bash -n "$tmp"; then
+		rm -f "$tmp"
+		fail "the downloaded copy does not parse — this copy is unchanged"
+		return 1
+	fi
+	if cmp -s "$tmp" "$SELF"; then
+		rm -f "$tmp"
+		ok "release-guard.sh already matches the canonical copy"
+		return 0
+	fi
+	if ! chmod 755 "$tmp" || ! mv "$tmp" "$SELF"; then
+		rm -f "$tmp"
+		fail "could not replace ${SELF} — this copy is unchanged"
+		return 1
+	fi
+	ok "release-guard.sh updated from the canonical copy — review with git diff, then commit"
+}
+
 cmd_tag() {
 	local version="$1"
 
@@ -357,59 +548,75 @@ cmd_tag() {
 		return 1
 	fi
 
+	# The release notes are computed before `git tag` rather than inside its
+	# quoted -m argument: bash 3.2 (macOS /bin/bash) cannot parse a comment or
+	# quotes inside "$( ... )" and rejects the whole script.
+	local notes=""
+	if [ -f CHANGELOG.md ]; then
+		notes=$(changelog_section "$version")
+	fi
+
 	echo
 	echo "Tagging ${version}…"
 	git tag -a "$version" -m "${version}
 
-$(if [ -f CHANGELOG.md ]; then
-		# Same heading-boundary rule as the gate, for the same reason: a
-		# "## 0.8.0-rc1" section preceding the real one would otherwise be
-		# picked up and embedded as this tag's release notes.
-		awk -v v="$(printf '%s' "${version#v}" | sed 's/[.]/[.]/g')" '
-      $0 ~ "^##+ *\\[?v?" v "\\]?([^0-9.-].*)?$" {f=1; next}
-      f && /^##+ /{exit}
-      f {print}
-    ' CHANGELOG.md | head -40
-	fi)"
+${notes}"
 	git push origin "$version"
 	green "pushed ${version}"
 
 	echo
-	echo "Renovate will open bump PRs against the consumers within the hour."
-	echo "To do it by hand now, in each consuming repo:"
+	echo "Where Renovate is installed, it opens the bump PRs against the consumers."
+	echo "To do it by hand, in each consuming repo:"
 	echo "    go get $(go list -m)@${version} && go mod tidy"
 }
 
-# STATUS carries a subcommand's own return value; FAILED carries any fail() call.
-# Both must reach the exit code — `exit "$FAILED"` alone would discard the
-# threshold result from cmd_unreleased, which reports through its return value.
-STATUS=0
+main() {
+	# STATUS carries a subcommand's own return value; FAILED carries any fail()
+	# call. Both must reach the exit code — `exit "$FAILED"` alone would discard
+	# the threshold result from cmd_unreleased, which reports through its return
+	# value.
+	local STATUS=0
 
-case "${1:-}" in
-deps) cmd_deps || STATUS=$? ;;
-unreleased) cmd_unreleased || STATUS=$? ;;
-gate)
-	[ $# -ge 2 ] || {
-		red "usage: $0 gate vX.Y.Z"
+	case "${1:-}" in
+	deps) cmd_deps || STATUS=$? ;;
+	unreleased) cmd_unreleased || STATUS=$? ;;
+	gate)
+		[ $# -ge 2 ] || {
+			red "usage: $0 gate vX.Y.Z"
+			exit 2
+		}
+		cmd_gate "$2" || STATUS=$?
+		;;
+	tag)
+		[ $# -ge 2 ] || {
+			red "usage: $0 tag vX.Y.Z"
+			exit 2
+		}
+		cmd_tag "$2" || STATUS=$?
+		;;
+	notes)
+		[ $# -ge 2 ] || {
+			red "usage: $0 notes vX.Y.Z"
+			exit 2
+		}
+		cmd_notes "$2" || STATUS=$?
+		;;
+	sync) cmd_sync || STATUS=$? ;;
+	*)
+		echo "usage: $0 {deps|unreleased|gate vX.Y.Z|tag vX.Y.Z|notes vX.Y.Z|sync}" >&2
 		exit 2
-	}
-	cmd_gate "$2" || STATUS=$?
-	;;
-tag)
-	[ $# -ge 2 ] || {
-		red "usage: $0 tag vX.Y.Z"
-		exit 2
-	}
-	cmd_tag "$2" || STATUS=$?
-	;;
-*)
-	echo "usage: $0 {deps|unreleased|gate vX.Y.Z|tag vX.Y.Z}" >&2
-	exit 2
-	;;
-esac
+		;;
+	esac
 
-if [ "$FAILED" -ne 0 ] && [ "$STATUS" -eq 0 ]; then
-	STATUS=1
+	if [ "$FAILED" -ne 0 ] && [ "$STATUS" -eq 0 ]; then
+		STATUS=1
+	fi
+
+	exit "$STATUS"
+}
+
+# Run only when executed. The test in algo-dsp sources this file to call single
+# functions, and must not trigger a subcommand by doing so.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+	main "$@"
 fi
-
-exit "$STATUS"
